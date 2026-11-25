@@ -313,30 +313,50 @@ MessageBoxIcon.Question);
             dg1.CurrentCellChanged -= dg1_CurrentCellChanged;
 
             if (this.cb删除文件扩大化.Checked && _MetaEnabled)
-                filesToDelete.AddRange(GetFilesFromDeletedMetaList());
+            {
+                var extra = GetFilesFromDeletedMetaList();
+                filesToDelete.AddRange(extra);
+                log($"[F6] 扩大化：从垃圾列表追加 {extra.Count} 个文件");
+            }
 
             var seenKeys = new HashSet<string>();
+            var seenPaths = new Dictionary<string, List<string>>();   // key → 已保留的文件
+
+            log($"[F6] 开始：行数={dg1.Rows.Count}  MetaEnabled={_MetaEnabled}  " +
+                $"扩大化={this.cb删除文件扩大化.Checked}  预置待删={filesToDelete.Count}");
+
             for (int i = dg1.Rows.Count - 1; i >= 0; i--)
             {
                 string file = dg1.Rows[i].Cells["Name"].Value?.ToString();
                 if (string.IsNullOrEmpty(file)) continue;
 
                 string key;
+                long size = -1;
+                var sizeObj = dg1.Rows[i].Cells["Size"].Value;
+                if (sizeObj != null) long.TryParse(sizeObj.ToString(), out size);
+
                 if (_MetaEnabled)
                 {
-                    if (!_fingerprintCache.TryGetValue(file, out string meta) || string.IsNullOrEmpty(meta)) continue;
+                    if (!_fingerprintCache.TryGetValue(file, out string meta) || string.IsNullOrEmpty(meta))
+                    {
+                        log($"[F6][跳过] 无 meta: {file}");
+                        continue;
+                    }
                     key = meta;
                 }
                 else
                 {
-                    var sizeObj = dg1.Rows[i].Cells["Size"].Value;
-                    if (sizeObj == null) continue;
-                    long size = (long)sizeObj;
+                    if (size < 0) continue;
                     string name = Path.GetFileName(file);
                     key = $"{name}|{size}";
                 }
+
                 if (!seenKeys.Add(key))
                 {
+                    // ★ 关键日志：谁和谁被判定为同一个 key
+                    var keepList = seenPaths.ContainsKey(key) ? seenPaths[key] : new List<string>();
+                    log($"[F6][重复] key={key}  size={size}  删除={file}  已保留=[{string.Join(" ; ", keepList)}]");
+
                     filesToDelete.Add(file);
                     RemoveDatagridRows(i);
                     if (filesToDelete.Count % 100 == 0)
@@ -345,12 +365,17 @@ MessageBoxIcon.Question);
                         Application.DoEvents();
                     }
                 }
+                else
+                {
+                    seenPaths[key] = new List<string> { file };
+                }
             }
+
+            log($"[F6] 结束：待删={filesToDelete.Count}  唯一key={seenKeys.Count}");
+
             if (filesToDelete.Contains(sCurrentFileName))
                 StopCurrentVideo();
 
-            //this.dg1.Sort(this.dg1.Columns["Date"], ListSortDirection.Descending);
-            // ⭐ 暂时取消事件绑定
             if (this.dg1.Rows.Count > 0)
                 this.dg1.CurrentCell = this.dg1.Rows[0].Cells["ID"];
             this.toolStripStatusLabelRecycleCount.Text = _deletedMetaList.Count.ToString();
