@@ -482,6 +482,12 @@ namespace PictureManager
         private void ShowPage(int page)
         {
             if (_imageFiles.Count == 0) return;
+
+            // ★ 构造阶段调用时句柄还没创建，后台线程的 BeginInvoke 会抛异常、缩略图被丢弃
+            if (!IsHandleCreated)
+            {
+                try { var h = this.Handle; } catch { }
+            }
             int newTotalPages = (_imageFiles.Count + _pageSize - 1) / _pageSize;
             page = Math.Max(0, Math.Min(page, newTotalPages - 1));
             _currentPage = page;
@@ -558,13 +564,31 @@ namespace PictureManager
                     {
                         if (gen != _pageGeneration) return;
 
-                        Image thumb = GetThumbnailInternal(fileLocal, thumbSize);
-                        if (thumb == null) return;
+                        Image thumb = null;
+                        try
+                        {
+                            thumb = GetThumbnailInternal(fileLocal, thumbSize);
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"[Album] 缩略图生成失败: {fileLocal} / {ex.Message}");
+                        }
+                        if (thumb == null)
+                        {
+                            Debug.WriteLine($"[Album] 缩略图为空: {fileLocal}");
+                            return;
+                        }
 
                         if (gen != _pageGeneration) { thumb.Dispose(); return; }
 
                         try
                         {
+                            if (!IsHandleCreated || IsDisposed)
+                            {
+                                thumb.Dispose();
+                                return;
+                            }
+
                             BeginInvoke(new Action(() =>
                             {
                                 if (gen != _pageGeneration || pbLocal.IsDisposed)
@@ -576,7 +600,11 @@ namespace PictureManager
                                 SetPicturebox(fileLocal, pbLocal, _selectedFiles.Contains(fileLocal));
                             }));
                         }
-                        catch { thumb.Dispose(); }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"[Album] 缩略图回主线程失败: {fileLocal} / {ex.Message}");
+                            thumb.Dispose();
+                        }
                     }
                     finally
                     {
