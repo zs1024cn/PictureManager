@@ -252,11 +252,11 @@ namespace PictureManager
             if (e.KeyCode == Keys.F1)
             {
                 string s = "Ctrl+A：全选\nF3：删除未选中的文件\n";
-                s += "F4：调用资源管理器打开目录\nF5：刷新\nF8：对比\n";
-                s += "A/D 或 ←/→：翻页\nESC or V：关闭";
+                s += "F4：调用资源管理器打开目录\nF5：刷新\nV：对比\n";
+                s += "A/D 或 ←/→：翻页\nESC：关闭";
                 MessageBox.Show(s);
             }
-            else if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.V)
+            else if (e.KeyCode == Keys.Escape)
             {
                 if (this._previewBox.Visible)
                     this._previewBox.Visible = false;
@@ -298,7 +298,7 @@ namespace PictureManager
                 LoadImages();
                 ShowPage(_currentPage);
             }
-            else if (e.KeyCode == Keys.F8)
+            else if (e.KeyCode == Keys.V)
             {
                 // 取当前页最后2个选中的图片
                 var selectedOnPage = _imageFiles
@@ -314,25 +314,35 @@ namespace PictureManager
                 string leftFile = selectedOnPage[selectedOnPage.Count - 2];
                 string rightFile = selectedOnPage[selectedOnPage.Count - 1];
 
-                using (var compare = new CompareForm(leftFile, rightFile))
+                using (var compare = new CompareForm(leftFile, rightFile, true))
                 {
                     compare.ShowDialog();
-                    // 根据返回值处理选中状态
+
+                    string removedFile = null;
+
                     switch (compare.AlbumReturnValue)
                     {
-                        case "left":
-                            // 右图设为非选中
-                            _selectedFiles.Remove(rightFile);
-                            UpdateThumbnailState(rightFile, false);
+                        case "left":       // 保留了左图 → 右图被删
+                            removedFile = rightFile;
                             break;
-                        case "right":
-                            // 左图设为非选中
-                            _selectedFiles.Remove(leftFile);
-                            UpdateThumbnailState(leftFile, false);
+
+                        case "right":      // 保留了右图 → 左图被删
+                            removedFile = leftFile;
                             break;
+
                         case "both":
-                            // 保持两个选中状态，什么都不做
+                        default:
                             break;
+                    }
+
+                    if (!string.IsNullOrEmpty(removedFile))
+                    {
+                        _selectedFiles.Remove(removedFile);
+                        ClearThumbnailCache(removedFile);
+
+                        _imageFiles = _imageFiles.Where(f => f != removedFile).ToList();
+                        _deletedFiles.AddRange(new[] { removedFile });   // 关闭时经 FilesDeleted 通知 dg1 删行
+                        ShowPage(_currentPage);
                     }
                 }
             }
@@ -459,8 +469,9 @@ namespace PictureManager
             if (_sourceFiles != null)
             {
                 _imageFiles = _sourceFiles
-                    .Where(f => FileUtility.IsImageFile(Path.GetExtension(f)))
-                    .ToList();
+     .Where(f => FileUtility.IsImageFile(Path.GetExtension(f)))
+     .Where(f => File.Exists(f))          // ★ 已删除的不再显示
+     .ToList();
 
                 Debug.WriteLine($"[AlbumForm] _sourceFiles={_sourceFiles?.Count}, _imageFiles={_imageFiles.Count}");
                 if (_imageFiles.Count > 0)
@@ -471,8 +482,9 @@ namespace PictureManager
             else
             {
                 _imageFiles = Directory.GetFiles(_directory, "*.*")
-                    .Where(f => FileUtility.IsImageFile(Path.GetExtension(f)))
-                    .ToList();
+     .Where(f => FileUtility.IsImageFile(Path.GetExtension(f)))
+     .Where(f => File.Exists(f))
+     .ToList();
             }
             if (this._previewBox.Visible)
                 this._previewBox.Visible = false;
@@ -943,6 +955,23 @@ namespace PictureManager
                 foreach (var img in _thumbnailCacheFile.Values) img?.Dispose();
                 _thumbnailCacheFile.Clear();
                 _thumbnailCacheFileOrder.Clear();
+            }
+        }
+        // 从缩略图缓存里移除指定文件的条目（文件被删或内容已被替换）
+        private static void ClearThumbnailCache(string file)
+        {
+            lock (_thumbnailCacheFile)
+            {
+                var keys = _thumbnailCacheFile.Keys
+                    .Where(k => k.StartsWith(file + "|", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                foreach (var k in keys)
+                {
+                    _thumbnailCacheFile[k]?.Dispose();
+                    _thumbnailCacheFile.Remove(k);
+                    _thumbnailCacheFileOrder.Remove(k);
+                }
             }
         }
     }

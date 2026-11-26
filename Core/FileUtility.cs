@@ -55,11 +55,24 @@ namespace PictureManager
                     }
                 }
 
-                // 缩略图：先按 1/2 降分辨率解码，太小再全量解一次
+                // 缩略图：先按 1/2 降分辨率解码，太小再全量解一次，最后用 GDI+ 兜底
                 byte[] bytes = File.ReadAllBytes(file);
+
                 Image bmp = DecodeThumbnail(bytes, size, true);
                 if (bmp != null) return bmp;
-                return DecodeThumbnail(bytes, size, false);
+
+                bmp = DecodeThumbnail(bytes, size, false);
+                if (bmp != null) return bmp;
+
+                bmp = DecodeThumbnailGdi(bytes, size);
+                if (bmp != null)
+                {
+                    Debug.WriteLine($"[Thumb] OpenCV 失败，已用 GDI+ 兜底: {file}");
+                    return bmp;
+                }
+
+                Debug.WriteLine($"[Thumb] 两种解码都失败: {file}");
+                return null;
             }
             catch
             {
@@ -94,12 +107,50 @@ namespace PictureManager
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Debug.WriteLine($"[Thumb] OpenCV 解码失败(reduced={reduced}, size={size}): {ex.Message}");
                 return null;
             }
         }
+        /// <summary>
+        /// GDI+ 兜底解码：OpenCV 解不了/失败时再试一次。
+        /// </summary>
+        private static Image DecodeThumbnailGdi(byte[] bytes, int size)
+        {
+            try
+            {
+                using (var ms = new MemoryStream(bytes))
+                using (var img = Image.FromStream(ms, false, false))
+                {
+                    int w, h;
+                    if (img.Width >= img.Height)
+                    {
+                        w = size;
+                        h = Math.Max(1, (int)(img.Height * (size / (double)img.Width)));
+                    }
+                    else
+                    {
+                        h = size;
+                        w = Math.Max(1, (int)(img.Width * (size / (double)img.Height)));
+                    }
 
+                    var bmp = new Bitmap(w, h);
+                    using (var g = Graphics.FromImage(bmp))
+                    {
+                        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                        g.DrawImage(img, 0, 0, w, h);
+                    }
+                    return bmp;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Thumb] GDI 解码失败: {ex.Message}");
+                return null;
+            }
+        }
         // ========== 光标控制 ==========
 
         public static void ShowCursor()

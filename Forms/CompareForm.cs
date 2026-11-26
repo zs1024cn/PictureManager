@@ -32,8 +32,10 @@ namespace PictureManager
         private Panel _skinPanel;
         private TextBox _dehazeInfo;
         public string AlbumReturnValue = "";
-        public CompareForm(string leftFile, string rightFile)
+        private bool _performFileOps = false;   // 只有从 AlbumForm 进来才真正删文件
+        public CompareForm(string leftFile, string rightFile, bool performFileOps = false)
         {
+            _performFileOps = performFileOps;
             _leftFilePath = leftFile;
             _rightFilePath = rightFile;
             this.Text = "图片对比";
@@ -48,7 +50,9 @@ namespace PictureManager
             this.Controls.Add(_panel);
 
             this.WindowState = FormWindowState.Maximized;
-            this.Text = "红线左旧右新。按F1删除新，按F2新换旧。ESC保留两个。";
+            this.Text = _performFileOps
+    ? "红线左旧右新。按F1删除右边，按F2删除左边。ESC保留两个。"
+    : "红线左旧右新。按F1删除新，按F2新换旧。ESC保留两个。";
             this.BackColor = Color.FromArgb(86, 116, 172);   // Win11 默认蓝 #0078D4
 
             // 加载左图
@@ -1000,11 +1004,43 @@ namespace PictureManager
             }
             else if (e.KeyCode == Keys.F1)
             {
+                // F1：删除右图，保留左图
+                if (_performFileOps)
+                {
+                    try
+                    {
+                        _rightImage?.Dispose();
+                        if (File.Exists(_rightFilePath)) File.Delete(_rightFilePath);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("删除右图失败: " + ex.Message);
+                        AlbumReturnValue = "both";
+                        this.Close();
+                        return;
+                    }
+                }
                 AlbumReturnValue = "left";
                 this.Close();
             }
             else if (e.KeyCode == Keys.F2)
             {
+                // F2：删除左图，保留右图（不改名）
+                if (_performFileOps)
+                {
+                    try
+                    {
+                        _leftImage?.Dispose();
+                        if (File.Exists(_leftFilePath)) File.Delete(_leftFilePath);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("删除左图失败: " + ex.Message);
+                        AlbumReturnValue = "both";
+                        this.Close();
+                        return;
+                    }
+                }
                 AlbumReturnValue = "right";
                 this.Close();
             }
@@ -1059,6 +1095,7 @@ namespace PictureManager
             if (_rightImage == null)
             {
                 DrawSingleImage(g, _leftImage);
+                DrawFileLabels(g);
                 return;
             }
 
@@ -1087,6 +1124,8 @@ namespace PictureManager
             {
                 g.DrawLine(pen, _splitX, 0, _splitX, _panel.Height);
             }
+
+            DrawFileLabels(g);
         }
 
         private void DrawSingleImage(Graphics g, Image img)
@@ -1101,7 +1140,52 @@ namespace PictureManager
             int offsetY = (_panel.Height - imgH) / 2;
             g.DrawImage(img, offsetX, offsetY, imgW, imgH);
         }
+        // 左上角 = 左图文件名，右上角 = 右图文件名（描边保证任何底色上都看得清）
+        private void DrawFileLabels(Graphics g)
+        {
+            int pad = 12;
+            int y = 8;
+            int maxW = Math.Max(120, _panel.Width / 2 - pad * 2);
 
+            using (var font = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold))
+            {
+                if (!string.IsNullOrEmpty(_leftFilePath))
+                {
+                    string lt = ShortenName(Path.GetFileName(_leftFilePath), 56);
+                    DrawOutlinedText(g, lt, new Rectangle(pad, y, maxW, font.Height + 4), font, false);
+                }
+
+                if (!string.IsNullOrEmpty(_rightFilePath))
+                {
+                    string rt = ShortenName(Path.GetFileName(_rightFilePath), 56);
+                    DrawOutlinedText(g, rt, new Rectangle(_panel.Width - pad - maxW, y, maxW, font.Height + 4), font, true);
+                }
+            }
+        }
+
+        private static string ShortenName(string s, int max)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length <= max) return s;
+            int keep = max / 2;
+            return s.Substring(0, keep) + "…" + s.Substring(s.Length - keep);
+        }
+
+        private static void DrawOutlinedText(Graphics g, string text, Rectangle rect, Font font, bool rightAlign)
+        {
+            var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            flags |= rightAlign ? TextFormatFlags.Right : TextFormatFlags.Left;
+
+            // 四方向黑色描边
+            using (var shadow = new SolidBrush(Color.FromArgb(185, 0, 0, 0)))
+            {
+                TextRenderer.DrawText(g, text, font, new Rectangle(rect.X - 1, rect.Y, rect.Width, rect.Height), shadow.Color, flags);
+                TextRenderer.DrawText(g, text, font, new Rectangle(rect.X + 1, rect.Y, rect.Width, rect.Height), shadow.Color, flags);
+                TextRenderer.DrawText(g, text, font, new Rectangle(rect.X, rect.Y - 1, rect.Width, rect.Height), shadow.Color, flags);
+                TextRenderer.DrawText(g, text, font, new Rectangle(rect.X, rect.Y + 1, rect.Width, rect.Height), shadow.Color, flags);
+            }
+
+            TextRenderer.DrawText(g, text, font, rect, Color.White, flags);
+        }
         private void Panel_MouseDown(object sender, MouseEventArgs e)
         {
             _splitX = e.X;

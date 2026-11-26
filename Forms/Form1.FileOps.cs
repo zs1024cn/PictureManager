@@ -145,6 +145,14 @@ namespace PictureManager
                     FeatureCacheManager.Instance.MoveToRecycle(name);
                     dg1.Rows.RemoveAt(i);
                     removed++;
+
+                    // ★ 同步从全量文件列表移除，否则按 V 的同名扫描还会找回它
+                    for (int k = alFile.Count - 1; k >= 0; k--)
+                    {
+                        var fi = alFile[k] as FileInfo;
+                        if (fi != null && filesToRemove.Contains(fi.FullName))
+                            alFile.RemoveAt(k);
+                    }
                 }
             }
         }

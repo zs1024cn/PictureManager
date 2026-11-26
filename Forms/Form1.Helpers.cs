@@ -280,8 +280,15 @@ namespace PictureManager
 
         private void ShowAlbum(List<string> dirFiles, List<string> selectedFiles = null)
         {
+            // ★ 统一过滤：数据库索引/同名扫描可能返回已删除的文件
+            dirFiles = dirFiles.Where(f => !string.IsNullOrEmpty(f) && File.Exists(f)).ToList();
+
             Debug.WriteLine($"[ShowAlbum] dirFiles={dirFiles.Count}");
-            if (dirFiles.Count == 0) return;
+            if (dirFiles.Count == 0)
+            {
+                this.toolStripStatusLabelStatus.Text = "没有可显示的文件（可能已被删除）";
+                return;
+            }
 
             FileUtility.ShowCursor();
             try
