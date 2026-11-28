@@ -17,6 +17,11 @@ namespace PictureManager
         {
             InitializeComponent();
             _files = files;
+
+            // 三个 tab 的输入提示（放在文本框正上方）
+            AddHintLabel(tbHashLevels, "档位：2,3,4,5,6");
+            AddHintLabel(tbDctLevels, "档位：2,3,4");
+            AddHintLabel(tbSiftPoints, "每段点数：4,5,6…");
         }
 
         protected override void OnLoad(EventArgs e)
@@ -25,7 +30,23 @@ namespace PictureManager
             LoadBuckets();
             RedrawHistogram();
         }
+        /// <summary>
+        /// 在指定文本框正上方加一行灰色提示文字。
+        /// </summary>
+        private void AddHintLabel(Control target, string text)
+        {
+            var lbl = new Label
+            {
+                Text = text,
+                AutoSize = true,
+                ForeColor = Color.Gray,
+                Font = new Font("宋体", 9F),
+                Location = new Point(target.Left, Math.Max(0, target.Top - 19))
+            };
 
+            target.Parent.Controls.Add(lbl);
+            lbl.BringToFront();
+        }
         /// <summary>
         /// 加载桶：优先 BucketCache，空则自动分桶（默认 Hash）
         /// </summary>
@@ -33,32 +54,50 @@ namespace PictureManager
         {
             _largeThreshold = Duplicate.LastLargeBucketThreshold; tbLargeBucket.Text = _largeThreshold.ToString();
 
-            if (Duplicate.BucketCache == null || Duplicate.BucketCache.Count == 0)
-            {
-                // 自动分桶（默认 Hash）
-                AutoSplit("Hash", 4, null);
-            }
+            // 空缓存时不再自动分桶：等用户点 Hash / DCT / SIFT 决定第一次按什么分
+            // 非空时沿用现有结果
             UpdateTopBuckets();
         }
         // Hash 细分
         private void btnHashSplit_Click(object sender, EventArgs e)
         {
             if (!int.TryParse(tbHashLevels.Text, out int levels) || levels < 2) return;
-            SplitLargeBuckets("Hash", levels);
+
+            if (Duplicate.BucketCache == null || Duplicate.BucketCache.Count == 0)
+                AutoSplit("Hash", levels, null);      // 第一次分桶
+            else
+                SplitLargeBuckets("Hash", levels);    // 已有桶，细分大桶
+
+            UpdateTopBuckets();
+            RedrawHistogram();
         }
 
         // DCT 细分
         private void btnDctSplit_Click(object sender, EventArgs e)
         {
             if (!int.TryParse(tbDctLevels.Text, out int levels) || levels < 2) return;
-            SplitLargeBuckets("DCT", levels);
+
+            if (Duplicate.BucketCache == null || Duplicate.BucketCache.Count == 0)
+                AutoSplit("DCT", levels, null);
+            else
+                SplitLargeBuckets("DCT", levels);
+
+            UpdateTopBuckets();
+            RedrawHistogram();
         }
 
         // SIFT 细分
         private void btnSiftSplit_Click(object sender, EventArgs e)
         {
             if (!int.TryParse(tbSiftPoints.Text, out int points) || points < 4) return;
-            SplitLargeBuckets("SIFT", points);
+
+            if (Duplicate.BucketCache == null || Duplicate.BucketCache.Count == 0)
+                AutoSplit("SIFT", points, null);
+            else
+                SplitLargeBuckets("SIFT", points);
+
+            UpdateTopBuckets();
+            RedrawHistogram();
         }
 
         /// <summary>
