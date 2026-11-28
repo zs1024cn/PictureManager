@@ -524,6 +524,14 @@ namespace PictureManager
             int gen = ++_pageGeneration;
             var pageFiles = new List<string>();
             var controlsToAdd = new List<Control>();
+
+            // ★ 该页只有 2 张时，默认全选（方便直接按 V 对比）
+            if (end - start == 2)
+            {
+                _selectedFiles.Add(_imageFiles[start]);
+                _selectedFiles.Add(_imageFiles[start + 1]);
+            }
+
             for (int i = start; i < end; i++)
             {
                 string file = _imageFiles[i];
@@ -580,6 +588,12 @@ namespace PictureManager
                         try
                         {
                             thumb = GetThumbnailInternal(fileLocal, thumbSize);
+                            if (thumb == null)
+                            {
+                                // 可能是解码/缓存的瞬态失败，等一下再试一次
+                                await Task.Delay(150).ConfigureAwait(false);
+                                thumb = GetThumbnailInternal(fileLocal, thumbSize);
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -587,7 +601,7 @@ namespace PictureManager
                         }
                         if (thumb == null)
                         {
-                            Debug.WriteLine($"[Album] 缩略图为空: {fileLocal}");
+                            Debug.WriteLine($"[Album] 缩略图为空(重试后仍失败): {fileLocal}");
                             return;
                         }
 
@@ -916,7 +930,11 @@ namespace PictureManager
                 if (_thumbnailCacheFile.TryGetValue(cacheKey, out Image cached))
                 {
                     try { return new Bitmap(cached); }
-                    catch { _thumbnailCacheFile.Remove(cacheKey); }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[Thumb] 缓存副本失败: {file} / {ex.Message}");
+                        _thumbnailCacheFile.Remove(cacheKey);
+                    }
                 }
             }
 
@@ -930,7 +948,11 @@ namespace PictureManager
                     // 另一个线程刚好做完了，丢弃本次结果
                     thumbnail.Dispose();
                     try { return new Bitmap(raced); }
-                    catch { return null; }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[Thumb] 竞态副本失败: {file} / {ex.Message}");
+                        return null;
+                    }
                 }
 
                 _thumbnailCacheFile[cacheKey] = thumbnail;

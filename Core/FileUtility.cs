@@ -56,7 +56,24 @@ namespace PictureManager
                 }
 
                 // 缩略图：先按 1/2 降分辨率解码，太小再全量解一次，最后用 GDI+ 兜底
-                byte[] bytes = File.ReadAllBytes(file);
+                // 读取加 3 次重试：文件可能被杀毒/索引/移动队列短暂占用
+                byte[] bytes = null;
+                for (int attempt = 0; attempt < 3 && bytes == null; attempt++)
+                {
+                    try
+                    {
+                        bytes = File.ReadAllBytes(file);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (attempt == 2)
+                        {
+                            Debug.WriteLine($"[Thumb] 读取失败: {file} / {ex.GetType().Name}: {ex.Message}");
+                            return null;
+                        }
+                        System.Threading.Thread.Sleep(30);
+                    }
+                }
 
                 Image bmp = DecodeThumbnail(bytes, size, true);
                 if (bmp != null) return bmp;
@@ -74,8 +91,9 @@ namespace PictureManager
                 Debug.WriteLine($"[Thumb] 两种解码都失败: {file}");
                 return null;
             }
-            catch
+            catch (Exception ex)
             {
+                Debug.WriteLine($"[Thumb] ReadPictureToImage 失败: {file} / {ex.GetType().Name}: {ex.Message}");
                 return null;
             }
         }

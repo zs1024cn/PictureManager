@@ -108,6 +108,19 @@ namespace PictureManager
             return GetOrExtract(file, "Hash");
         }
 
+        /// <summary>
+        /// 只读取已有特征，不触发提取。没有则返回 null。
+        /// </summary>
+        public ImageFeature TryGet(string file)
+        {
+            if (string.IsNullOrEmpty(file)) return null;
+
+            if (_recycleBin.TryGetValue(file, out var recycled))
+                return recycled;
+
+            _cache.TryGetValue(file, out var feature);
+            return feature;
+        }
         public void MoveToRecycle(string file)
         {
             if (_cache.TryRemove(file, out ImageFeature f))

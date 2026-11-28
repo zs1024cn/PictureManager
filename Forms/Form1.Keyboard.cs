@@ -343,18 +343,29 @@ namespace PictureManager
 
                 var similarFiles = new HashSet<string>();
 
-                // 三种算法联查（Hash + DCT + SIFT）
+                // 三种算法联查（Hash + DCT + SIFT）：只在已有特征码的情况下比对，不按需提取
+                var cachedFeature = FeatureCacheManager.Instance.TryGet(filePath);
+
                 foreach (var name in new[] { "Hash", "DCT", "SIFT" })
                 {
                     var comparer = PictureCompareManager.Get(name);
                     if (comparer == null) continue;
 
+                    bool hasFeature = cachedFeature != null && (
+                        (name == "Hash" && cachedFeature.Hash != null) ||
+                        (name == "DCT" && cachedFeature.Dct != null) ||
+                        (name == "SIFT" && cachedFeature.Sift != null));
+
+                    if (!hasFeature)
+                    {
+                        Debug.WriteLine($"[V] {name}: 无特征，跳过（不提取）");
+                        continue;
+                    }
+
                     try
                     {
-                        //foreach (var f in comparer.FindSimilar(filePath, threshold, bucketType))
-                        //    similarFiles.Add(f);
                         var list = comparer.FindSimilar(filePath, threshold);
-                        Debug.WriteLine($"[V] {name}: {list.Count}");   // ★ 加这行
+                        Debug.WriteLine($"[V] {name}: {list.Count}");
                         foreach (var f in list) similarFiles.Add(f);
                     }
                     catch { }
