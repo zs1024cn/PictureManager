@@ -42,7 +42,30 @@ namespace PictureManager
             if (DeleteSingleFile(sFileName, null))
             {
                 sCurrentFileName = "";
+
+                // ★ 记住当前可视区首行，删除后原样恢复，避免滚动条跳动
+                int topRow = -1;
+                try { topRow = dg1.FirstDisplayedScrollingRowIndex; } catch { }
+
+                dg1.SuspendLayout();
                 RemoveDatagridRows(r);
+                dg1.ResumeLayout();
+
+                if (topRow >= 0 && dg1.Rows.Count > 0)
+                {
+                    // 删掉的行在可视区上方时，首行索引整体上移一位
+                    int target = r < topRow ? topRow - 1 : topRow;
+                    if (target >= dg1.Rows.Count) target = dg1.Rows.Count - 1;
+                    if (target < 0) target = 0;
+
+                    try
+                    {
+                        if (dg1.FirstDisplayedScrollingRowIndex != target)
+                            dg1.FirstDisplayedScrollingRowIndex = target;
+                    }
+                    catch { }
+                }
+
                 ShowPicture();
             }
         }

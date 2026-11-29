@@ -255,11 +255,25 @@ namespace PictureManager
                 warmupBrowser.Dispose();
             });
 
+            EnableDoubleBuffer(this.dg1);   // ★ dg1 双缓冲，消除删除/滚动闪烁
             InitDg1Menu();
             Debug.WriteLine("ID.SortMode after load:" + this.dg1.Columns["ID"].SortMode.ToString());
             _isFormLoadFinished = true;
         }
-
+        /// <summary>
+        /// 通过反射开启控件的双缓冲（DataGridView 的 DoubleBuffered 是 protected）。
+        /// </summary>
+        private static void EnableDoubleBuffer(Control c)
+        {
+            try
+            {
+                typeof(Control)
+                    .GetProperty("DoubleBuffered",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    ?.SetValue(c, true);
+            }
+            catch { }
+        }
         private void Form1_Resize(object sender, EventArgs e)
         {
             btnESC.Left = 5;
