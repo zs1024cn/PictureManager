@@ -260,15 +260,14 @@ namespace PictureManager
             return new Mat(mat, roi);
         }
 
+        // 每条边采样点数（原为 3 个，容易误判，改为 30 个）
+        private const int BorderSampleCount = 30;
+
         private static int FindBorderTop(Mat mat)
         {
-            int w = mat.Width;
             for (int y = 0; y < mat.Height; y++)
             {
-                var c1 = mat.At<Vec3b>(y, w / 2);
-                var c2 = mat.At<Vec3b>(y, w / 4);
-                var c3 = mat.At<Vec3b>(y, w * 3 / 4);
-                if (!IsSimilar(c1, c2) || !IsSimilar(c1, c2))
+                if (!IsUniformLine(mat, y, true))
                     return y;
             }
             return mat.Height - 1;
@@ -276,13 +275,9 @@ namespace PictureManager
 
         private static int FindBorderBottom(Mat mat)
         {
-            int w = mat.Width;
             for (int y = mat.Height - 1; y >= 0; y--)
             {
-                var c1 = mat.At<Vec3b>(y, w / 2);
-                var c2 = mat.At<Vec3b>(y, w / 4);
-                var c3 = mat.At<Vec3b>(y, w * 3 / 4);
-                if (!IsSimilar(c1, c2) || !IsSimilar(c1, c2))
+                if (!IsUniformLine(mat, y, true))
                     return y;
             }
             return 0;
@@ -290,13 +285,9 @@ namespace PictureManager
 
         private static int FindBorderLeft(Mat mat)
         {
-            int h = mat.Height;
             for (int x = 0; x < mat.Width; x++)
             {
-                var c1 = mat.At<Vec3b>(h / 2, x);
-                var c2 = mat.At<Vec3b>(h / 4, x);
-                var c3 = mat.At<Vec3b>(h * 3 / 4, x);
-                if (!IsSimilar(c1, c2) || !IsSimilar(c1, c2))
+                if (!IsUniformLine(mat, x, false))
                     return x;
             }
             return mat.Width - 1;
@@ -304,16 +295,48 @@ namespace PictureManager
 
         private static int FindBorderRight(Mat mat)
         {
-            int h = mat.Height;
             for (int x = mat.Width - 1; x >= 0; x--)
             {
-                var c1 = mat.At<Vec3b>(h / 2, x);
-                var c2 = mat.At<Vec3b>(h / 4, x);
-                var c3 = mat.At<Vec3b>(h * 3 / 4, x);
-                if (!IsSimilar(c1, c2) || !IsSimilar(c1, c2))
+                if (!IsUniformLine(mat, x, false))
                     return x;
             }
             return 0;
+        }
+
+        /// <summary>
+        /// 沿一条扫描线均匀取 BorderSampleCount 个点，判断是否"同色"。
+        /// horizontal=true 表示扫描整行（fixedIndex 是行号 y）；
+        /// horizontal=false 表示扫描整列（fixedIndex 是列号 x）。
+        /// 判定标准：90% 以上的采样点与第一个点相似，才算"空白边"。
+        /// </summary>
+        private static bool IsUniformLine(Mat mat, int fixedIndex, bool horizontal, int diff = 10)
+        {
+            int len = horizontal ? mat.Width : mat.Height;
+            if (len <= 1) return true;
+
+            var first = SampleAt(mat, fixedIndex, 0, horizontal);
+
+            int total = 0;
+            int match = 0;
+
+            for (int s = 0; s < BorderSampleCount; s++)
+            {
+                // 均匀分布在整条边上，含首尾
+                int pos = (int)((long)s * (len - 1) / (BorderSampleCount - 1));
+
+                var c = SampleAt(mat, fixedIndex, pos, horizontal);
+                total++;
+                if (IsSimilar(first, c, diff)) match++;
+            }
+
+            return match >= total * 9 / 10;   // 90% 以上同色即视为空白边
+        }
+
+        private static Vec3b SampleAt(Mat mat, int fixedIndex, int pos, bool horizontal)
+        {
+            return horizontal
+                ? mat.At<Vec3b>(fixedIndex, pos)     // 扫描行：固定 y，变化 x
+                : mat.At<Vec3b>(pos, fixedIndex);    // 扫描列：固定 x，变化 y
         }
 
         private static bool IsSimilar(Vec3b a, Vec3b b, int diff = 10)
