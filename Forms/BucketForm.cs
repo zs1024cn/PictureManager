@@ -22,6 +22,23 @@ namespace PictureManager
             AddHintLabel(tbHashLevels, "档位：2,3,4,5,6");
             AddHintLabel(tbDctLevels, "档位：2,3,4");
             AddHintLabel(tbSiftPoints, "每段点数：4,5,6…");
+
+            // 清空分桶数据：清掉 BucketCache，让用户可以重新做第一次分桶
+            var btnClearBucket = new Button
+            {
+                Text = "清空分桶",
+                Location = new Point(btnConfirm.Left - 100, btnConfirm.Top),
+                Size = new Size(90, 30)
+            };
+            btnClearBucket.Click += (s, e) =>
+            {
+                Duplicate.BucketCache.Clear();
+                UpdateTopBuckets();
+                RedrawHistogram();
+                Debug.WriteLine("[BucketForm] 已清空 BucketCache");
+            };
+            this.Controls.Add(btnClearBucket);
+            btnClearBucket.BringToFront();
         }
 
         protected override void OnLoad(EventArgs e)
