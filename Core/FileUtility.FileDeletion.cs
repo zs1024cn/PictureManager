@@ -17,6 +17,7 @@ namespace PictureManager
             public string File;
             public string TmpDirectory;
             public MyDb Db;
+            public string Caller;      // 谁发起的删除（方法名），用于追溯
         }
 
         public static ConcurrentQueue<DeleteItem> _filesToDelete = new ConcurrentQueue<DeleteItem>();
@@ -25,9 +26,18 @@ namespace PictureManager
 
         // ========== 删除队列 ==========
 
-        public static void EnqueueDelete(string file, string tmpDirectory, MyDb db = null)
+        public static void EnqueueDelete(string file, string tmpDirectory, MyDb db = null,
+    [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
         {
-            _filesToDelete.Enqueue(new DeleteItem { File = file, TmpDirectory = tmpDirectory, Db = db });
+            _filesToDelete.Enqueue(new DeleteItem
+            {
+                File = file,
+                TmpDirectory = tmpDirectory,
+                Db = db,
+                Caller = caller
+            });
+
+            Debug.WriteLine($"[Del] 入队({caller}): {file}  tmpDir={tmpDirectory}");
             StartConsumer();
         }
 
@@ -67,15 +77,28 @@ namespace PictureManager
                                     string relativePath = file.Substring(Path.GetPathRoot(file).Length);
                                     string destPath = Path.Combine(item.TmpDirectory, relativePath.TrimStart('\\'));
                                     Directory.CreateDirectory(Path.GetDirectoryName(destPath));
+
                                     if (File.Exists(destPath))
-                                        File.Delete(file);
+                                    {
+                                        File.Delete(file);   // 目标已存在 → 永久删除源文件
+                                        Debug.WriteLine($"[Del] 冲突永久删除({item.Caller}): {file}");
+                                    }
                                     else
+                                    {
                                         File.Move(file, destPath);
+                                        Debug.WriteLine($"[Del] 移动({item.Caller}): {file} → {destPath}");
+                                    }
                                 }
                                 else
+                                {
                                     File.Delete(file);
+                                    Debug.WriteLine($"[Del] 永久删除({item.Caller}): {file}");
+                                }
                             }
-                            catch { }
+                            catch (Exception ex)
+                            {
+                                Debug.WriteLine($"[Del] 失败: {batch[i].File} / {ex.GetType().Name}: {ex.Message}");
+                            }
                         }
 
                         var existingFiles = batch.Where(i => !File.Exists(i.File)).ToList();

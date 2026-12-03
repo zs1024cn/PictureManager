@@ -32,6 +32,7 @@ namespace PictureManager
         private Panel _skinPanel;
         private TextBox _dehazeInfo;
         public string AlbumReturnValue = "";
+        public string TmpDirectory { get; set; } = @"F:\Tmp";
         private bool _performFileOps = false;   // 只有从 AlbumForm 进来才真正删文件
         public CompareForm(string leftFile, string rightFile, bool performFileOps = false)
         {
@@ -1004,13 +1005,14 @@ namespace PictureManager
             }
             else if (e.KeyCode == Keys.F1)
             {
-                // F1：删除右图，保留左图
+                // F1：删除右图，保留左图（移到 tmp，可恢复）
                 if (_performFileOps)
                 {
                     try
                     {
                         _rightImage?.Dispose();
-                        if (File.Exists(_rightFilePath)) File.Delete(_rightFilePath);
+                        if (File.Exists(_rightFilePath))
+                            FileUtility.EnqueueDelete(_rightFilePath, TmpDirectory, null);
                     }
                     catch (Exception ex)
                     {
@@ -1025,13 +1027,14 @@ namespace PictureManager
             }
             else if (e.KeyCode == Keys.F2)
             {
-                // F2：删除左图，保留右图（不改名）
+                // F2：删除左图，保留右图（移到 tmp，可恢复）
                 if (_performFileOps)
                 {
                     try
                     {
                         _leftImage?.Dispose();
-                        if (File.Exists(_leftFilePath)) File.Delete(_leftFilePath);
+                        if (File.Exists(_leftFilePath))
+                            FileUtility.EnqueueDelete(_leftFilePath, TmpDirectory, null);
                     }
                     catch (Exception ex)
                     {

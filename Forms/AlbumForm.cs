@@ -316,6 +316,7 @@ namespace PictureManager
 
                 using (var compare = new CompareForm(leftFile, rightFile, true))
                 {
+                    compare.TmpDirectory = this.TmpDirectory;   // 与专辑共用同一个 tmp 根
                     compare.ShowDialog();
 
                     string removedFile = null;
