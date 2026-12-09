@@ -30,6 +30,15 @@ namespace PictureManager
         private string _currentModel;
         private Panel _dehazePanel;
         private Panel _skinPanel;
+        private Panel _comfyPanel;
+        private TextBox _comfyCmdBox;
+        private TextBox _comfyPromptBox;
+        private Label _comfyStatus;
+
+        private const string ComfyCommandTemplate =
+    "powershell -NoProfile -ExecutionPolicy Bypass -File F:\\Test\\tools\\run_pilot.ps1 -InFile 【输入文件名】 -OutFile 【输出文件名】 -Prompt 【prompt文件名】 -Overwrite -Denoise 0.28 -FaceDenoise 0.38";
+        private static bool _comfyServerReady = false;      // 本次运行是否已确保服务器用工作目录
+        private static string ComfyWorkDir => Path.Combine(Application.StartupPath, "comfy_work");
         private TextBox _dehazeInfo;
         public string AlbumReturnValue = "";
         public string TmpDirectory { get; set; } = @"F:\Tmp";
@@ -75,11 +84,36 @@ namespace PictureManager
             {
                 _leftImage?.Dispose();
                 _rightImage?.Dispose();
+
+                try
+                {
+                    clearcomfytemp();
+                }
+                catch { }
             };
 
             this.KeyDown += FormAlbum_KeyDown;
         }
+        private void clearcomfytemp()
+        {
+            string ctmp = _rightFilePath + ".comfyui.tmp.jpg";
+            if (File.Exists(ctmp)) File.Delete(ctmp);
 
+            // 工作目录里的中间文件
+            try
+            {
+                string wd = ComfyWorkDir;
+                if (Directory.Exists(wd))
+                {
+                    foreach (var f in Directory.GetFiles(wd))
+                    {
+                        if (Path.GetFileName(f) == "input.jpg" || Path.GetFileName(f) == "output.jpg")
+                            File.Delete(f);
+                    }
+                }
+            }
+            catch { }
+        }
         public CompareForm(string leftFile)
         {
             _leftFilePath = leftFile;
@@ -404,10 +438,22 @@ namespace PictureManager
             SkinParamButton.Click += (s, e) => ShowSkinPanel();
             leftPanel.Controls.Add(SkinParamButton);
 
+            // ComfyUI 按钮（在「嫩白」下面）
+            var ComfyButton = new Button
+            {
+                Text = "comfyUI",
+                Location = new System.Drawing.Point(10, LocalContrastButton.Bottom + 20),
+                ForeColor = Color.White,
+                Font = headerFont,
+                Size = new System.Drawing.Size(180, 40)
+            };
+            ComfyButton.Click += (s, e) => ShowComfyPanel();
+            leftPanel.Controls.Add(ComfyButton);
+
             var RefreshButton = new Button
             {
                 Text = "刷新",
-                Location = new System.Drawing.Point(10, LocalContrastButton.Bottom + 20),
+                Location = new System.Drawing.Point(10, ComfyButton.Bottom + 20),
                 ForeColor = Color.White,
                 Font = headerFont,
                 Size = new System.Drawing.Size(180, 40)
@@ -445,6 +491,8 @@ namespace PictureManager
 
                     string wbak = _rightFilePath + ".whiten.bak";
                     if (File.Exists(wbak)) File.Delete(wbak);
+
+                    clearcomfytemp();
                 }
                 catch { }
             };
@@ -851,6 +899,314 @@ namespace PictureManager
             this.Controls.Add(host);
             host.BringToFront();
             return host;
+        }
+        // ===== ComfyUI 面板 =====
+        private void ShowComfyPanel()
+        {
+            if (_comfyPanel == null || _comfyPanel.IsDisposed)
+                _comfyPanel = BuildComfyPanel();
+
+            _comfyPanel.Visible = true;
+            _comfyPanel.BringToFront();
+        }
+
+        private Panel BuildComfyPanel()
+        {
+            double ds = this.DeviceDpi / 96.0;
+            if (ds < 1) ds = 1;
+
+            var titleFont = new Font("宋体", 12F, FontStyle.Bold);
+            var textFont = new Font("宋体", 9.5F);
+
+            int W = (int)(760 * ds);
+            int H = (int)(600 * ds);
+
+            var host = new Panel
+            {
+                Size = new System.Drawing.Size(W, H),
+                BackColor = Color.FromArgb(45, 45, 45),
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            host.Location = new System.Drawing.Point(
+                Math.Max(0, (this.ClientSize.Width - W) / 2),
+                Math.Max(0, (this.ClientSize.Height - H) / 2));
+
+            var title = new Label
+            {
+                Text = "ComfyUI",
+                ForeColor = Color.White,
+                Font = titleFont,
+                Location = new System.Drawing.Point((int)(12 * ds), (int)(10 * ds)),
+                AutoSize = true
+            };
+            host.Controls.Add(title);
+
+            var close = new Button
+            {
+                Text = "×",
+                Location = new System.Drawing.Point(W - (int)(44 * ds), (int)(6 * ds)),
+                Size = new System.Drawing.Size((int)(32 * ds), (int)(28 * ds)),
+                ForeColor = Color.White,
+                BackColor = Color.FromArgb(70, 70, 70),
+                FlatStyle = FlatStyle.Flat,
+                Font = titleFont
+            };
+            close.Click += (s, e) => { if (_comfyPanel != null) _comfyPanel.Visible = false; };
+            host.Controls.Add(close);
+
+            int y = (int)(44 * ds);
+
+            var cmdLabel = new Label
+            {
+                Text = "命令模板（【输入文件名】【输出文件名】【prompt文件名】会被自动替换）",
+                ForeColor = Color.LightGray,
+                Font = textFont,
+                Location = new System.Drawing.Point((int)(12 * ds), y),
+                AutoSize = true
+            };
+            host.Controls.Add(cmdLabel);
+            y += (int)(26 * ds);
+
+            _comfyCmdBox = new TextBox
+            {
+                Multiline = true,
+                ScrollBars = ScrollBars.Both,
+                WordWrap = false,
+                BackColor = Color.FromArgb(30, 30, 30),
+                ForeColor = Color.Gainsboro,
+                Font = textFont,
+                Location = new System.Drawing.Point((int)(12 * ds), y),
+                Size = new System.Drawing.Size(W - (int)(28 * ds), (int)(58 * ds)),
+                Text = ComfyCommandTemplate
+            };
+            host.Controls.Add(_comfyCmdBox);
+            y += (int)(72 * ds);
+
+            var promptLabel = new Label
+            {
+                Text = "Prompt（保存到程序目录 prompt.txt）",
+                ForeColor = Color.LightGray,
+                Font = textFont,
+                Location = new System.Drawing.Point((int)(12 * ds), y),
+                AutoSize = true
+            };
+            host.Controls.Add(promptLabel);
+            y += (int)(26 * ds);
+
+            string promptPath = Path.Combine(Application.StartupPath, "prompt.txt");
+            string promptText = "";
+            try { if (File.Exists(promptPath)) promptText = File.ReadAllText(promptPath); } catch { }
+
+            _comfyPromptBox = new TextBox
+            {
+                Multiline = true,
+                ScrollBars = ScrollBars.Vertical,
+                WordWrap = true,
+                BackColor = Color.FromArgb(30, 30, 30),
+                ForeColor = Color.Gainsboro,
+                Font = textFont,
+                Location = new System.Drawing.Point((int)(12 * ds), y),
+                Size = new System.Drawing.Size(W - (int)(28 * ds), (int)(300 * ds)),
+                Text = promptText
+            };
+            host.Controls.Add(_comfyPromptBox);
+            y += (int)(312 * ds);
+
+            _comfyStatus = new Label
+            {
+                Text = "",
+                ForeColor = Color.LightGreen,
+                Font = textFont,
+                Location = new System.Drawing.Point((int)(12 * ds), y),
+                AutoSize = true
+            };
+            host.Controls.Add(_comfyStatus);
+            y += (int)(30 * ds);
+
+            int btnW = (int)(110 * ds);
+            int btnH = (int)(36 * ds);
+
+            var work = new Button
+            {
+                Text = "work",
+                Location = new System.Drawing.Point(W - (int)(28 * ds) - btnW * 2 - (int)(10 * ds), y),
+                Size = new System.Drawing.Size(btnW, btnH),
+                ForeColor = Color.White,
+                BackColor = Color.FromArgb(0, 120, 215),
+                FlatStyle = FlatStyle.Flat,
+                Font = textFont
+            };
+            work.Click += async (s, e) => await RunComfyUI();
+            host.Controls.Add(work);
+
+            var cancel = new Button
+            {
+                Text = "cancel",
+                Location = new System.Drawing.Point(W - (int)(28 * ds) - btnW, y),
+                Size = new System.Drawing.Size(btnW, btnH),
+                ForeColor = Color.White,
+                BackColor = Color.FromArgb(70, 70, 70),
+                FlatStyle = FlatStyle.Flat,
+                Font = textFont
+            };
+            cancel.Click += (s, e) => { if (_comfyPanel != null) _comfyPanel.Visible = false; };
+            host.Controls.Add(cancel);
+
+            this.Controls.Add(host);
+            host.BringToFront();
+            return host;
+        }
+
+        private async Task RunComfyUI()
+        {
+            try
+            {
+                // ① 基准图：第一次处理时的右图，后续都以它为起点
+                string tmpFile = _rightFilePath + ".comfyui.tmp.jpg";
+                if (!File.Exists(tmpFile))
+                    File.Copy(_rightFilePath, tmpFile, true);
+
+                // ② 固定工作目录（ComfyUI 的输出目录必须是它）
+                string workDir = ComfyWorkDir;
+                Directory.CreateDirectory(workDir);
+
+                string workIn = Path.Combine(workDir, "input.jpg");
+                string workOut = Path.Combine(workDir, "output.jpg");
+
+                File.Copy(tmpFile, workIn, true);
+                if (File.Exists(workOut)) File.Delete(workOut);
+
+                // ③ 确保服务器以 workDir 为输出目录（每次运行程序只做一次）
+                if (!_comfyServerReady)
+                {
+                    _comfyStatus.Text = "启动 ComfyUI（首次较慢）…";
+                    _comfyStatus.ForeColor = Color.Orange;
+                    Application.DoEvents();
+
+                    bool ok = await Task.Run(() => RestartComfyServer(workDir));
+                    if (!ok)
+                    {
+                        _comfyStatus.Text = "ComfyUI 启动失败";
+                        _comfyStatus.ForeColor = Color.OrangeRed;
+
+                        AppLog.Write("comfy", "ComfyUI 启动失败，工作目录=" + workDir);
+                        MessageBox.Show("ComfyUI 启动失败。\r\n详情见 logs\\日期.log（搜 [comfy]），或 F:\\Test\\logs 下最新的 comfy_*.err.log。");
+                        return;
+                    }
+                    _comfyServerReady = true;
+                }
+
+                // ④ 保存 prompt
+                string promptPath = Path.Combine(Application.StartupPath, "prompt.txt");
+                File.WriteAllText(promptPath, _comfyPromptBox.Text, System.Text.Encoding.UTF8);
+
+                // ⑤ 替换占位符（输入/输出都指向工作目录）
+                string cmd = _comfyCmdBox.Text
+                    .Replace("【输入文件名】", "\"" + workIn + "\"")
+                    .Replace("【输出文件名】", "\"" + workOut + "\"")
+                    .Replace("【prompt文件名】", "\"" + promptPath + "\"");
+
+                string cmdFile = Path.Combine(Path.GetTempPath(), "picmgr_comfy.cmd");
+                File.WriteAllText(cmdFile, "@echo off\r\n" + cmd + "\r\n", System.Text.Encoding.Default);
+
+                _comfyStatus.Text = "运行中…";
+                _comfyStatus.ForeColor = Color.Orange;
+                Application.DoEvents();
+
+                string output = "";
+                int exitCode = await Task.Run(() =>
+                {
+                    var psi = new ProcessStartInfo("cmd.exe", "/c \"" + cmdFile + "\"")
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true
+                    };
+
+                    using (var p = Process.Start(psi))
+                    {
+                        output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+                        p.WaitForExit();
+                        return p.ExitCode;
+                    }
+                });
+
+                try { File.Delete(cmdFile); } catch { }
+
+                // ⑥ 成功 → 把工作目录的结果拷回右图
+                if (exitCode == 0 && File.Exists(workOut))
+                {
+                    File.Copy(workOut, _rightFilePath, true);
+
+                    _comfyStatus.Text = "完成";
+                    _comfyStatus.ForeColor = Color.LightGreen;
+
+                    if (_comfyPanel != null && !_comfyPanel.IsDisposed)
+                        _comfyPanel.Visible = false;
+
+                    LoadRightImage();
+                }
+                else
+                {
+                    _comfyStatus.Text = "失败（exit=" + exitCode + "）";
+                    _comfyStatus.ForeColor = Color.OrangeRed;
+
+                    // ★ 完整信息写日志，MessageBox 只给提示
+                    AppLog.Write("comfy",
+                        "执行失败 exit=" + exitCode +
+                        "\r\n输入: " + workIn +
+                        "\r\n输出: " + workOut +
+                        "\r\n命令: " + cmd +
+                        "\r\n---- 输出 ----\r\n" + (output ?? ""));
+
+                    string tail = output == null ? "" : output.Trim();
+                    if (tail.Length > 1500) tail = tail.Substring(tail.Length - 1500);
+                    MessageBox.Show("ComfyUI 执行失败（exit=" + exitCode + "）。\r\n完整日志见 logs\\日期.log（搜 [comfy]）。\r\n\r\n" + tail);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (_comfyStatus != null)
+                {
+                    _comfyStatus.Text = "异常";
+                    _comfyStatus.ForeColor = Color.OrangeRed;
+                }
+
+                AppLog.Write("comfy", "调用异常: " + ex);
+                MessageBox.Show("ComfyUI 调用异常: " + ex.Message + "\r\n详情见 logs\\日期.log（搜 [comfy]）。");
+            }
+        }
+
+        /// <summary>
+        /// 重启 ComfyUI 并让它使用指定输出目录。成功返回 true。
+        /// </summary>
+        private static bool RestartComfyServer(string outputDir)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("powershell.exe",
+                    "-NoProfile -ExecutionPolicy Bypass -File \"F:\\Test\\tools\\restart_comfy.ps1\" " +
+                    "-OutputDir \"" + outputDir + "\" -Port 8188")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+
+                using (var p = Process.Start(psi))
+                {
+                    p.StandardOutput.ReadToEnd();
+                    p.StandardError.ReadToEnd();
+                    p.WaitForExit();
+                    return p.ExitCode == 0;
+                }
+            }
+            catch
+            {
+                return false;
+            }
         }
         private void AddDehazeSlider(Panel host, string caption, double min, double max, double step,
                              Font font, double ds, Func<double> getter, Action<double> setter, ref int y)
