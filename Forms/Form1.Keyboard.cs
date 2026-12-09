@@ -371,7 +371,7 @@ namespace PictureManager
                     catch { }
                 }
 
-                // ===== 追加：同名文件（扩展名相同，文件名互相包含）=====
+                // ===== 追加：同名文件（扩展名相同，且名字只差一个 .new 后缀）=====
                 string curExt = Path.GetExtension(sCurrentFileName);
                 string curBase = Path.GetFileNameWithoutExtension(sCurrentFileName);
                 int nameHits = 0;
@@ -388,8 +388,9 @@ namespace PictureManager
                         string b = Path.GetFileNameWithoutExtension(fi.Name);
                         if (string.IsNullOrEmpty(b)) continue;
 
-                        if (b.IndexOf(curBase, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            curBase.IndexOf(b, StringComparison.OrdinalIgnoreCase) >= 0)
+                        // a.jpg ↔ a.new.jpg（只差 ".new"）
+                        if (string.Equals(curBase + ".new", b, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(b + ".new", curBase, StringComparison.OrdinalIgnoreCase))
                         {
                             similarFiles.Add(fi.FullName);
                             nameHits++;
