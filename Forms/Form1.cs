@@ -208,33 +208,30 @@ namespace PictureManager
                     {
                         string fileAtEnd = sCurrentFileName;
 
-                        Task.Run(async () =>
+                        // ★ 不在 VLC 事件线程里调 Play，回到 UI 线程、延迟一下再播（循环播放）
+                        BeginInvoke(new Action(async () =>
                         {
                             try
                             {
-                                await Task.Delay(100);
+                                await Task.Delay(200);
+
                                 if (string.IsNullOrEmpty(fileAtEnd) || fileAtEnd != sCurrentFileName) return;
                                 if (!File.Exists(fileAtEnd)) return;
                                 if (!videoView1.Visible) return;
                                 if (_isStoppingVideo) return;
+                                if (_mediaPlayer == null || _libVLC == null) return;
 
-                                _mediaPlayer.Position = 0;
-                                _mediaPlayer.Play();
+                                var st = _mediaPlayer.State;
+                                if (st == VLCState.Playing || st == VLCState.Opening) return;  // 已经在播了
 
-                                await Task.Delay(200);
-                                if (_mediaPlayer.State != VLCState.Playing)
-                                {
-                                    if (fileAtEnd != sCurrentFileName) return;
-                                    if (!File.Exists(fileAtEnd)) return;
-                                    if (!videoView1.Visible) return;
-                                    if (_isStoppingVideo) return;
-
-                                    var media = new Media(_libVLC, fileAtEnd, FromType.FromPath);
-                                    _mediaPlayer.Play(media);
-                                }
+                                var media = new Media(_libVLC, fileAtEnd, FromType.FromPath);
+                                _mediaPlayer.Play(media);
                             }
-                            catch { }
-                        });
+                            catch (Exception ex)
+                            {
+                                AppLog.Write("vlc", "[EndReached] 循环播放失败: " + ex.Message);
+                            }
+                        }));
 
                         BeginInvoke(new Action(() =>
                         {

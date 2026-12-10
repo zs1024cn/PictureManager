@@ -314,6 +314,16 @@ namespace PictureManager
                 savedProgress = meta.Progress.Value;
 
             var media = new Media(_libVLC, file, FromType.FromPath);
+
+            // ★ 只做最基础的检查：正在停止 / 控件不可见时不播；不再检查 VLC 状态（会误杀正常播放）
+            if (_isStoppingVideo || !videoView1.Visible)
+            {
+                AppLog.Write("vlc", "[PlayPendingVideo] 跳过播放: _isStoppingVideo=" + _isStoppingVideo
+                    + " visible=" + videoView1.Visible + "  file=" + file);
+                try { media?.Dispose(); } catch { }
+                return;
+            }
+
             Debug.WriteLine($"[PlayPendingVideo] Play 前, state={_mediaPlayer.State}");
             _mediaPlayer.Play(media);
             Debug.WriteLine($"[PlayPendingVideo] Play 后");

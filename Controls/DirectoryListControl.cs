@@ -98,9 +98,17 @@ namespace PictureManager.Controls
 
             try
             {
-                if (File.Exists(_jsonPath))
+                // ★ 主文件为空/损坏时，回退到 .bak
+                string loadPath = _jsonPath;
+                if (File.Exists(_jsonPath) && new FileInfo(_jsonPath).Length == 0 &&
+                    File.Exists(_jsonPath + ".bak"))
                 {
-                    string json = File.ReadAllText(_jsonPath);
+                    loadPath = _jsonPath + ".bak";
+                }
+
+                if (File.Exists(loadPath))
+                {
+                    string json = File.ReadAllText(loadPath);
                     var data = System.Text.Json.JsonSerializer.Deserialize<DirectoryListData>(json);
 
                     clbDirectories.Items.Clear();
@@ -148,6 +156,24 @@ namespace PictureManager.Controls
                 };
 
                 string json = System.Text.Json.JsonSerializer.Serialize(data, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+
+                // ★ 原子写入：先写临时文件再替换，避免进程被杀时留下空文件
+                string tmp = _jsonPath + ".tmp";
+                File.WriteAllText(tmp, json);
+
+                try
+                {
+                    if (File.Exists(_jsonPath))
+                        File.Replace(tmp, _jsonPath, _jsonPath + ".bak");
+                    else
+                        File.Move(tmp, _jsonPath);
+                }
+                catch
+                {
+                    // Replace 失败时退化为复制（至少保证原文件不被清空）
+                    File.Copy(tmp, _jsonPath, true);
+                    try { File.Delete(tmp); } catch { }
+                }
                 File.WriteAllText(_jsonPath, json);
             }
             catch (Exception ex)
