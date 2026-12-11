@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -475,8 +476,32 @@ namespace PictureManager
                 var mp = _mediaPlayer;
                 if (mp != null)
                 {
-                    var stopTask = Task.Run(() => { try { mp.Stop(); } catch { } });
-                    stopTask.Wait(500);
+                    bool got = false;
+                    try
+                    {
+                        got = Monitor.TryEnter(_vlcGate, 2000);
+                        if (got)
+                        {
+                            var sw = Stopwatch.StartNew();
+                            var stopTask = Task.Run(() => { try { mp.Stop(); } catch { } });
+                            stopTask.Wait(2000);
+                            sw.Stop();
+                            if (sw.ElapsedMilliseconds > 500)
+                                AppLog.Write("vlc", "[Stop] 耗时 " + sw.ElapsedMilliseconds + "ms");
+                        }
+                        else
+                        {
+                            AppLog.Write("vlc", "[Stop] 拿不到 _vlcGate，跳过 Stop");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLog.Write("vlc", "[Stop] 异常: " + ex.Message);
+                    }
+                    finally
+                    {
+                        if (got) Monitor.Exit(_vlcGate);
+                    }
                 }
 
                 videoView1.MediaPlayer = null;

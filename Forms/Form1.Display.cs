@@ -300,8 +300,40 @@ namespace PictureManager
                 return;
             }
 
-            videoView1.MediaPlayer = _mediaPlayer;
-            Thread.Sleep(50);
+            // ★ 串行化：拿锁 → 如果正在播就先停 → 再赋 MediaPlayer
+            bool gotGate = false;
+            try
+            {
+                gotGate = Monitor.TryEnter(_vlcGate, 2000);
+                if (!gotGate)
+                {
+                    AppLog.Write("vlc", "[PlayPendingVideo] 拿不到 _vlcGate，跳过: " + file);
+                    return;
+                }
+
+                try
+                {
+                    if (_mediaPlayer.IsPlaying || _mediaPlayer.State == VLCState.Playing)
+                    {
+                        var sw = Stopwatch.StartNew();
+                        _mediaPlayer.Stop();
+                        sw.Stop();
+                        if (sw.ElapsedMilliseconds > 300)
+                            AppLog.Write("vlc", "[PlayPendingVideo] 切换前 Stop 耗时 " + sw.ElapsedMilliseconds + "ms");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Write("vlc", "[PlayPendingVideo] 切换前 Stop 异常: " + ex.Message);
+                }
+
+                videoView1.MediaPlayer = _mediaPlayer;
+                Thread.Sleep(20);
+            }
+            finally
+            {
+                if (gotGate) Monitor.Exit(_vlcGate);
+            }
 
             timer1.Stop();
             trackBar1.Value = 0;
@@ -324,9 +356,36 @@ namespace PictureManager
                 return;
             }
 
-            Debug.WriteLine($"[PlayPendingVideo] Play 前, state={_mediaPlayer.State}");
-            _mediaPlayer.Play(media);
-            Debug.WriteLine($"[PlayPendingVideo] Play 后");
+            bool gotPlay = false;
+            try
+            {
+                gotPlay = Monitor.TryEnter(_vlcGate, 2000);
+                if (!gotPlay)
+                {
+                    AppLog.Write("vlc", "[PlayPendingVideo] Play 前拿不到锁，放弃: " + file);
+                    try { media?.Dispose(); } catch { }
+                    return;
+                }
+
+                Debug.WriteLine($"[PlayPendingVideo] Play 前, state={_mediaPlayer.State}");
+
+                var sw = Stopwatch.StartNew();
+                _mediaPlayer.Play(media);
+                sw.Stop();
+
+                if (sw.ElapsedMilliseconds > 1000)
+                    AppLog.Write("vlc", "[PlayPendingVideo] Play 耗时 " + sw.ElapsedMilliseconds + "ms");
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("vlc", "[PlayPendingVideo] Play 异常: " + ex.Message);
+                try { media?.Dispose(); } catch { }
+                return;
+            }
+            finally
+            {
+                if (gotPlay) Monitor.Exit(_vlcGate);
+            }
 
             // 音量恢复
             _ = Task.Run(async () =>

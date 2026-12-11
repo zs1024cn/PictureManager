@@ -477,6 +477,12 @@ namespace PictureManager
             {
                 int currentRow = dg1.CurrentRow.Index;
 
+                // ★ 移动前先停止视频：否则 VLC 还占着被搬走的文件，后续 Play 会卡死
+                if (videoView1.Visible || (_mediaPlayer != null && _mediaPlayer.IsPlaying))
+                {
+                    try { StopCurrentVideo(); } catch { }
+                }
+
                 FileUtility.ShowCursor();
                 using (var dialog = new FolderBrowserDialog
                 {

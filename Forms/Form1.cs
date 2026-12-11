@@ -110,7 +110,9 @@ namespace PictureManager
         private float _cachedVideoPosition = 0;
         private long _lastSavedProgressMs = -1;
         private bool _libVLCReady = false;
-        private volatile bool _isStoppingVideo = false;        // 
+        private volatile bool _isStoppingVideo = false;
+        private static readonly object _vlcGate = new object();
+        // 
         public Form1()
         {
             InitializeComponent();
