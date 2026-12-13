@@ -147,6 +147,17 @@ namespace PictureManager
             btnLoadView.Text = "Load 🔄";
             this.toolStripStatusLabelPictureMode.Text = "PM:" + _PictureMode + $" {_PictureSizeRatio}%";
             this.chromBrowser.LoadingStateChanged += ChromBrowser_LoadingStateChanged;
+
+            // ★ 诊断：加载失败、页面控制台信息都写日志
+            this.chromBrowser.LoadError += (s, ev) =>
+            {
+                AppLog.Write("cef", "[LoadError] code=" + ev.ErrorCode + " text=" + ev.ErrorText + " url=" + ev.FailedUrl);
+            };
+
+            this.chromBrowser.ConsoleMessage += (s, ev) =>
+            {
+                AppLog.Write("cef", "[Console] " + ev.Message + "  (" + ev.Source + ":" + ev.Line + ")");
+            };
             // 初始化对比器
             PictureCompareManager.RegisterDefaults();
 

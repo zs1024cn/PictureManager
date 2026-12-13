@@ -193,6 +193,14 @@ namespace PictureManager
                     {
                         // S：直接用 file:// 方式加载
                         html = FileUtility.GenerateImageHtml_Simple(sFileName, vw, vh, ratio);
+
+                        // ★ 诊断：记录 S 模式生成的 HTML（含 src 地址）
+                        try
+                        {
+                            //AppLog.Write("cef", "[S] file=" + sFileName + "  htmlLen=" + html.Length);
+                            //AppLog.Write("cef", "[S] html=" + html.Replace("\r", " ").Replace("\n", " "));
+                        }
+                        catch { }
                     }
 
                     if (sCurrentFileName != sFileName) return;

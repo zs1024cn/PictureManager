@@ -14,7 +14,10 @@ namespace PictureManager
 
         public static string GenerateImageHtml_Simple(string imagePath, int maxWidth, int maxHeight, int ratio = 100)
         {
-            string fileUrl = new Uri(imagePath).AbsoluteUri;
+            // ★ 目录/文件名里可能有单引号、双引号，直接塞进 HTML 属性会把 src 截断
+            string fileUrl = new Uri(imagePath).AbsoluteUri
+                .Replace("'", "%27")
+                .Replace("\"", "%22");
             float scale = ratio / 100f;
 
             return $@"
@@ -25,7 +28,7 @@ namespace PictureManager
 html,body{{width:100%;height:100vh;display:flex;justify-content:center;align-items:center;background:#000;overflow:auto}}
 img{{width:100%;height:100vh;object-fit:contain;transform:scale({scale});transform-origin:center center}}
 </style></head>
-<body><img src='{fileUrl}'/></body>
+<body><img src=""{fileUrl}""/></body>
 </html>";
         }
 
