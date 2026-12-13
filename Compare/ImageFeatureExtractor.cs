@@ -5,6 +5,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Drawing;
 
 namespace PictureManager
 {
@@ -33,7 +34,45 @@ namespace PictureManager
         private static Net _netScene;
         private static readonly object _lock = new object();
         private static bool _modelsReady = false;
+        /// <summary>
+        /// 解码图片：优先 OpenCV，失败再用 GDI+（与缩略图路径保持一致）。
+        /// 返回的 Mat 由调用方 using 释放。
+        /// </summary>
+        private static Mat DecodeWithFallback(string file)
+        {
+            try
+            {
+                byte[] data = File.ReadAllBytes(file);
+                var mat = Cv2.ImDecode(data, ImreadModes.Color);
+                if (mat != null && !mat.Empty()) return mat;
+                mat?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Feature] OpenCV 解码失败: {file} / {ex.Message}");
+            }
 
+            try
+            {
+                using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var bmp = new Bitmap(fs))
+                {
+                    var m = OpenCvSharp.Extensions.BitmapConverter.ToMat(bmp);
+                    if (m != null && !m.Empty())
+                    {
+                        Debug.WriteLine($"[Feature] 已用 GDI+ 兜底: {file}");
+                        return m;
+                    }
+                    m?.Dispose();
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Feature] GDI+ 解码失败: {file} / {ex.Message}");
+            }
+
+            return null;
+        }
         private static void EnsureFaceModels()
         {
             if (_netFaceDetect != null && _netOpenFace != null) return;
@@ -86,8 +125,7 @@ namespace PictureManager
 
             try
             {
-                byte[] fileData = File.ReadAllBytes(file);
-                using (var mat = Cv2.ImDecode(fileData, ImreadModes.Color))
+                using (var mat = DecodeWithFallback(file))
                 {
                     if (mat == null || mat.Empty()) return;
 
@@ -138,8 +176,7 @@ namespace PictureManager
             if (feature == null || string.IsNullOrEmpty(file) || !File.Exists(file)) return;
             try
             {
-                byte[] fileData = File.ReadAllBytes(file);
-                using (var mat = Cv2.ImDecode(fileData, ImreadModes.Color))
+                using (var mat = DecodeWithFallback(file))
                 {
                     if (mat == null || mat.Empty()) return;
 
@@ -170,8 +207,7 @@ namespace PictureManager
             if (feature == null || string.IsNullOrEmpty(file) || !File.Exists(file)) return;
             try
             {
-                byte[] fileData = File.ReadAllBytes(file);
-                using (var mat = Cv2.ImDecode(fileData, ImreadModes.Color))
+                using (var mat = DecodeWithFallback(file))
                 {
                     if (mat == null || mat.Empty()) return;
 
@@ -205,8 +241,7 @@ namespace PictureManager
             if (feature == null || string.IsNullOrEmpty(file) || !File.Exists(file)) return;
             try
             {
-                byte[] fileData = File.ReadAllBytes(file);
-                using (var mat = Cv2.ImDecode(fileData, ImreadModes.Color))
+                using (var mat = DecodeWithFallback(file))
                 {
                     if (mat == null || mat.Empty()) return;
                     using (var cropped = Duplicate.CropByIndex(mat, DuplicateSettings.HashCrop))
@@ -241,8 +276,7 @@ namespace PictureManager
 
             try
             {
-                byte[] fileData = File.ReadAllBytes(file);
-                using (var mat = Cv2.ImDecode(fileData, ImreadModes.Color))
+                using (var mat = DecodeWithFallback(file))
                 {
                     if (mat == null || mat.Empty())
                     {
@@ -277,8 +311,7 @@ namespace PictureManager
 
             try
             {
-                byte[] fileData = File.ReadAllBytes(file);
-                using (var mat = Cv2.ImDecode(fileData, ImreadModes.Color))
+                using (var mat = DecodeWithFallback(file))
                 {
                     if (mat == null || mat.Empty())
                     {
@@ -313,8 +346,7 @@ namespace PictureManager
 
             try
             {
-                byte[] fileData = File.ReadAllBytes(file);
-                using (var mat = Cv2.ImDecode(fileData, ImreadModes.Color))
+                using (var mat = DecodeWithFallback(file))
                 {
                     if (mat == null || mat.Empty())
                     {

@@ -39,19 +39,37 @@ namespace PictureManager
 
             try
             {
-                // 全尺寸路径（ReadPictureToBitmap 用）：保持原样
+                // 全尺寸路径（ReadPictureToBitmap 用）：OpenCV 失败时退回 GDI+
                 if (size <= 0)
                 {
-                    using (var src = Cv2.ImDecode(File.ReadAllBytes(file), ImreadModes.Color))
-                    {
-                        if (src == null || src.Empty()) return null;
+                    byte[] raw = File.ReadAllBytes(file);
 
-                        byte[] data = src.ImEncode(".jpg");
-                        using (var ms = new MemoryStream(data))
+                    using (var src = Cv2.ImDecode(raw, ImreadModes.Color))
+                    {
+                        if (src != null && !src.Empty())
                         {
-                            try { return new Bitmap(ms); }
-                            catch { return null; }
+                            byte[] data = src.ImEncode(".jpg");
+                            using (var ms = new MemoryStream(data))
+                            {
+                                try { return new Bitmap(ms); }
+                                catch { }
+                            }
                         }
+                    }
+
+                    try
+                    {
+                        using (var ms = new MemoryStream(raw))
+                        using (var img = Image.FromStream(ms, false, false))
+                        {
+                            Debug.WriteLine($"[Img] OpenCV 失败，已用 GDI+ 兜底: {file}");
+                            return new Bitmap(img);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[Img] 两种解码都失败: {file} / {ex.Message}");
+                        return null;
                     }
                 }
 
