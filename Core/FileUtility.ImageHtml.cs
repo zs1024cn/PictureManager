@@ -10,14 +10,35 @@ namespace PictureManager
 {
     public partial class FileUtility
     {
+        /// <summary>
+        /// 把本地路径转成安全的 file:// URL：
+        /// 逐段百分号编码，任何 Windows 允许的字符（' " % & # 空格 中文）都不会破坏 URL/HTML。
+        /// </summary>
+        public static string ToFileUrl(string path)
+        {
+            string full = Path.GetFullPath(path);
+            string root = Path.GetPathRoot(full) ?? "";        // 例如 "F:\"
+            string rest = full.Substring(root.Length);
+
+            var sb = new System.Text.StringBuilder();
+            sb.Append("file:///");
+            sb.Append(root.TrimEnd('\\'));                     // "F:"
+
+            foreach (var seg in rest.Split('\\'))
+            {
+                if (seg.Length == 0) continue;
+                sb.Append('/');
+                sb.Append(Uri.EscapeDataString(seg));
+            }
+
+            return sb.ToString();
+        }
         // ========== HTML 生成 ==========
 
         public static string GenerateImageHtml_Simple(string imagePath, int maxWidth, int maxHeight, int ratio = 100)
         {
-            // ★ 目录/文件名里可能有单引号、双引号，直接塞进 HTML 属性会把 src 截断
-            string fileUrl = new Uri(imagePath).AbsoluteUri
-                .Replace("'", "%27")
-                .Replace("\"", "%22");
+            // ★ 统一编码：路径里的任何特殊字符（' " % & # 空格 中文）都由 ToFileUrl 处理
+            string fileUrl = ToFileUrl(imagePath);
             float scale = ratio / 100f;
 
             return $@"
